@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>ParkHive Operator Dashboard</title>
+<style>
+  body { font-family: -apple-system, Arial, sans-serif; background: #f4f6f5; margin: 0; padding: 2rem; }
+  h1 { color: #1a1a1a; }
+  .card { background: white; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+  form { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  input { padding: 0.5rem; border: 1px solid #ccc; border-radius: 6px; flex: 1; min-width: 120px; }
+  button { background: #d4f24c; border: none; padding: 0.55rem 1rem; border-radius: 6px; cursor: pointer; font-weight: bold; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #eee; }
+  .slot-controls button { margin: 0 2px; padding: 0.2rem 0.6rem; }
+  .badge { padding: 2px 8px; border-radius: 12px; font-size: 0.8rem; }
+  .badge.ok { background: #d9f2d9; color: #226622; }
+  .badge.low { background: #ffe9c2; color: #8a5a00; }
+  .badge.full { background: #fddede; color: #a11; }
+</style>
+</head>
+<body>
+  <h1>🅿️ ParkHive — Operator Dashboard</h1>
+
+  <div class="card">
+    <h3>Register a new lot</h3>
+    <form id="lot-form">
+      <input id="name" placeholder="Lot name" required />
+      <input id="zone" placeholder="Zone (e.g. Koramangala)" required />
+      <input id="total_slots" type="number" placeholder="Total slots" required />
+      <input id="price_per_hour" type="number" placeholder="₹ per hour" required />
+      <button type="submit">Add Lot</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Your Lots</h3>
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Zone</th><th>Available / Total</th><th>Price/hr</th><th>Adjust</th><th></th></tr>
+      </thead>
+      <tbody id="lots-body"></tbody>
+    </table>
+  </div>
+
+<script>
+const API = "http://localhost:5001/api/lots";
+
+async function loadLots() {
+  const res = await fetch(API);
+  const lots = await res.json();
+  const body = document.getElementById("lots-body");
+  body.innerHTML = "";
+  lots.forEach(lot => {
+    const ratio = lot.available_slots / lot.total_slots;
+    const badgeClass = lot.available_slots === 0 ? "full" : ratio < 0.3 ? "low" : "ok";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${lot.name}</td>
+      <td>${lot.zone}</td>
+      <td><span class="badge ${badgeClass}">${lot.available_slots} / ${lot.total_slots}</span></td>
+      <td>₹${lot.price_per_hour}</td>
+      <td class="slot-controls">
+        <button onclick="adjust(${lot.id}, ${lot.available_slots - 1})">−</button>
+        <button onclick="adjust(${lot.id}, ${lot.available_slots + 1})">+</button>
+      </td>
+      <td><button onclick="removeLot(${lot.id})">🗑</button></td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
+async function adjust(id, newVal) {
+  await fetch(`${API}/${id}/availability`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ available_slots: newVal })
+  });
+  loadLots();
+}
+
+async function removeLot(id) {
+  await fetch(`${API}/${id}`, { method: "DELETE" });
+  loadLots();
+}
+
+document.getElementById("lot-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {
+    name: document.getElementById("name").value,
+    zone: document.getElementById("zone").value,
+    total_slots: parseInt(document.getElementById("total_slots").value),
+    price_per_hour: parseInt(document.getElementById("price_per_hour").value),
+  };
+  await fetch(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  e.target.reset();
+  loadLots();
+});
+
+loadLots();
+setInterval(loadLots, 5000); // simulate real-time refresh
+</script>
+</body>
+</html>
